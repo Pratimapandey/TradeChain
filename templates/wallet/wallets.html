@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>My wallets</h1>
+<p class="sub">A wallet is an RSA key pair. The <b>public key</b> is your identity on the network; the <b>private key</b> signs your events and must never be shared.</p>
+<div class="grid g2">
+  <div class="card">
+    <h2>Create a wallet</h2>
+    <label>Label (for you only)</label><input id="name" placeholder="e.g. My Export Company">
+    <div class="row" style="margin-top:14px"><button id="gen">Generate key pair</button>
+      <button id="demo" class="sec">Load demo wallets</button></div>
+    <div id="msg"></div>
+    <p class="muted" style="margin-top:14px;font-size:13px">Demo wallets (Trade Authority, exporter, customs, carrier, port, importer) are created by <span class="mono">setup_demo.py</span> and kept in the git-ignored <span class="mono">data/</span> folder.</p>
+  </div>
+  <div class="card"><h2>Saved wallets</h2><div id="list"></div></div>
+</div>
+<script>
+function render(){
+  const l = Store.all();
+  $('#list').innerHTML = l.map(w => `<div class="wallet">
+      <div class="row"><b class="grow">${esc(w.name)}</b>${w.role ? `<span class="badge">${esc(w.role)}${w.country ? ' · ' + esc(w.country) : ''}</span>` : ''}
+      <button class="sec" data-rm="${esc(w.public_key)}">Remove</button></div>
+      <div class="muted" style="font-size:12px">Public key fingerprint</div><div class="mono">${esc(w.fingerprint)}</div>
+      <details style="margin-top:8px;border:0"><summary style="padding:4px 0;font-size:13px">Show keys</summary>
+        <div class="muted" style="font-size:12px">Public key</div><div class="mono">${esc(w.public_key)}</div>
+        <div class="muted" style="font-size:12px;margin-top:6px">Private key (secret)</div><div class="mono">${esc(w.private_key)}</div></details></div>`).join('')
+    || '<p class="muted">No wallets yet.</p>';
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirm('Remove this wallet from the browser? Its private key will be lost unless saved elsewhere.')) { Store.remove(b.dataset.rm); render(); } });
+}
+$('#gen').onclick = async () => {
+  const name = $('#name').value.trim();
+  if (!name) return show($('#msg'), 'err', 'Give the wallet a label first.');
+  const r = (await api('/api/wallet/new')).body;
+  Store.add({name, ...r}); $('#name').value = ''; show($('#msg'), 'ok', 'Wallet created and saved in this browser.'); render();
+};
+$('#demo').onclick = async () => {
+  const r = (await api('/api/demo-wallets')).body;
+  r.wallets.forEach(w => Store.add({name: w.name, role: w.role, country: w.country, private_key: w.private_key, public_key: w.public_key, fingerprint: w.fingerprint}));
+  show($('#msg'), 'ok', `Loaded ${r.wallets.length} demo wallets.`); render();
+};
+render();
+</script>
+{% endblock %}

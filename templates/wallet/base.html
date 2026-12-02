@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradeChain Wallet</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</head><body>
+<header><div class="bar">
+  <div class="brand"><i></i>TradeChain <span class="tag">wallet</span></div>
+  <nav>
+    <a href="/" class="{{ 'on' if active=='wallets' }}">My wallets</a>
+    <a href="/event" class="{{ 'on' if active=='event' }}">Sign &amp; send event</a>
+  </nav>
+  <span class="tag">signs events with your private key</span>
+</div></header>
+<script>
+// Wallets live in this browser's localStorage (demo only).
+const Store = {
+  all(){ try { return JSON.parse(localStorage.getItem('tc_wallets') || '[]'); } catch(e){ return []; } },
+  save(list){ try { localStorage.setItem('tc_wallets', JSON.stringify(list)); } catch(e){} },
+  add(w){ const l = this.all().filter(x => x.public_key !== w.public_key); l.push(w); this.save(l); },
+  remove(pub){ this.save(this.all().filter(x => x.public_key !== pub)); },
+};
+</script>
+<main>{% block body %}{% endblock %}</main>
+
+</body></html>

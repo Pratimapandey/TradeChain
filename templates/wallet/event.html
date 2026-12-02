@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Sign &amp; send a trade event</h1>
+<p class="sub">Choose who you are, what happened, and sign it. The node only accepts events whose signature and business rules check out.</p>
+<div class="grid g2">
+  <div class="card">
+    <label>Sign as (wallet)</label><select id="signer"></select>
+    <label>Event type</label><select id="type"></select>
+    <div id="fields"></div>
+    <label>Node address</label><input id="node" value="127.0.0.1:5001">
+    <div class="row" style="margin-top:16px"><button id="send">✍ Sign &amp; submit</button><button id="sign" class="sec">Sign only</button></div>
+    <div id="msg"></div>
+  </div>
+  <div class="card"><h2>Signed transaction</h2>
+    <p class="muted" style="font-size:13px">This is exactly what is broadcast: the event, your public key and an RSA-SHA256 signature. The private key never leaves the wallet.</p>
+    <pre id="tx">Nothing signed yet.</pre></div>
+</div>
+<script>
+const W = () => Store.all();
+const walletOpts = (sel) => W().map(w => `<option value="${esc(w.public_key)}" ${sel===w.public_key?'selected':''}>${esc(w.name)}${w.role ? ' (' + esc(w.role) + ')' : ''}</option>`).join('');
+const F = (key, label, kind='text', extra={}) => ({key, label, kind, ...extra});
+const EVENTS = {
+  REGISTER_PARTICIPANT: {label:'Register participant (Trade Authority only)', sid:false, fields:[
+    F('public_key','Participant wallet','wallet'), F('name','Organisation name'),
+    F('role','Role','select',{opts:['EXPORTER','IMPORTER','CARRIER','PORT','CUSTOMS']}), F('country','Country (2 letters)','text',{ph:'CA',up:true})]},
+  CREATE_SHIPMENT: {label:'Create shipment (Exporter)', sid:true, fields:[
+    F('goods','Goods description'), F('hs_code','HS code','text',{ph:'853931'}),
+    F('quantity','Quantity','number'), F('value_usd','Declared value (USD)','number'),
+    F('origin_country','Origin country','text',{ph:'CN',up:true}), F('destination_country','Destination country','text',{ph:'CA',up:true}),
+    F('importer','Importer wallet','wallet'), F('invoice_hash','Commercial invoice (file → SHA-256)','file')]},
+  HANDOVER: {label:'Hand over custody (current custodian)', sid:true, fields:[
+    F('to','Hand over to','wallet'), F('location','Location','text',{ph:'Port of Shanghai'}), F('note','Note (optional)','text',{opt:true})]},
+  CUSTOMS_DECISION: {label:'Customs decision (Customs)', sid:true, fields:[
+    F('side','Side','select',{opts:['EXPORT','IMPORT']}), F('decision','Decision','select',{opts:['CLEARED','HELD','REJECTED']}),
+    F('reason','Reason (required for HELD / REJECTED)','text',{opt:true})]},
+  ATTACH_DOCUMENT: {label:'Attach document (party to shipment)', sid:true, fields:[
+    F('doc_type','Document type','text',{ph:'BILL_OF_LADING'}), F('doc_hash','Document file → SHA-256','file'), F('description','Description (optional)','text',{opt:true})]},
+  DELIVERY_CONFIRM: {label:'Confirm delivery (Importer)', sid:true, fields:[
+    F('condition','Condition','select',{opts:['GOOD','DAMAGED']}), F('note','Note (optional)','text',{opt:true})]},
+};
+const hashes = {};
+function build(){
+  const t = $('#type').value, ev = EVENTS[t];
+  let h = ev.sid ? `<label>Shipment ID</label><input id="f-sid" placeholder="SHP-1001" style="text-transform:uppercase">` : '';
+  ev.fields.forEach(f => {
+    h += `<label>${esc(f.label)}</label>`;
+    if (f.kind === 'select') h += `<select id="f-${f.key}">${f.opts.map(o => `<option>${esc(o)}</option>`).join('')}</select>`;
+    else if (f.kind === 'wallet') h += `<select id="f-${f.key}">${walletOpts()}</select>`;
+    else if (f.kind === 'file') h += `<input type="file" id="f-${f.key}"><div class="mono" id="h-${f.key}"></div>`;
+    else h += `<input id="f-${f.key}" type="${f.kind === 'number' ? 'number' : 'text'}" step="any" placeholder="${esc(f.ph || '')}">`;
+  });
+  $('#fields').innerHTML = h;
+  ev.fields.filter(f => f.kind === 'file').forEach(f => $('#f-' + f.key).onchange = async e => {
+    const fd = new FormData(); fd.append('file', e.target.files[0]);
+    const r = await api('/api/hash-file', {method:'POST', body: fd});
+    hashes[f.key] = r.body.sha256; $('#h-' + f.key).textContent = r.body.sha256 || r.body.error;
+  });
+  if (t === 'REGISTER_PARTICIPANT') {
+    const sync = () => { const w = W().find(x => x.public_key === $('#f-public_key').value); if (w) { $('#f-name').value = w.name; if (w.role) $('#f-role').value = w.role; $('#f-country').value = w.country || ''; } };
+    $('#f-public_key').onchange = sync; sync();
+  }
+}
+function collect(){
+  const t = $('#type').value, ev = EVENTS[t], data = {};
+  ev.fields.forEach(f => {
+    let v;
+    if (f.kind === 'file') v = hashes[f.key] || '';
+    else v = $('#f-' + f.key).value.trim();
+    if (f.up) v = v.toUpperCase();
+    if (f.kind === 'number') v = v === '' ? '' : Number(v);
+    if (f.key === 'quantity' && v !== '') v = Math.trunc(v);
+    if (v === '' && f.opt) return;
+    data[f.key] = v;
+  });
+  return {type: t, shipment_id: ev.sid ? $('#f-sid').value.trim().toUpperCase() : '', data};
+}
+async function sign(){
+  const w = W().find(x => x.public_key === $('#signer').value);
+  if (!w) { show($('#msg'), 'err', 'Create or load a wallet first (My wallets page).'); return null; }
+  const r = await api('/api/sign', {json: {private_key: w.private_key, ...collect()}});
+  if (!r.ok) { show($('#msg'), 'err', r.body.error); return null; }
+  $('#tx').textContent = JSON.stringify(r.body.transaction, null, 2);
+  return r.body.transaction;
+}
+$('#sign').onclick = async () => { const tx = await sign(); if (tx) show($('#msg'), 'info', 'Signed. Not sent yet.'); };
+$('#send').onclick = async () => {
+  const tx = await sign(); if (!tx) return;
+  const r = await api('/api/submit', {json: {node: $('#node').value, transaction: tx}});
+  show($('#msg'), r.ok ? 'ok' : 'err', r.ok ? r.body.message + '  (mine a block on the node to confirm it)' : 'Rejected by the network: ' + r.body.error);
+};
+$('#type').innerHTML = Object.entries(EVENTS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+$('#type').onchange = build;
+$('#signer').innerHTML = walletOpts();
+if (!W().length) show($('#msg'), 'info', 'No wallets yet — open "My wallets" and load the demo wallets first.');
+build();
+</script>
+{% endblock %}
