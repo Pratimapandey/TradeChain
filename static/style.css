@@ -44,7 +44,7 @@ h2{font-size:16px;margin:0 0 12px;color:var(--navy)}
 .stat .l{color:var(--muted);font-size:13px;font-weight:600;margin-top:4px}
 
 /* ---------- tables ---------- */
-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;margin-top:10px;}
 th{text-align:left;font-weight:700;color:var(--navy);font-size:11px;text-transform:uppercase;letter-spacing:.7px;padding:10px 10px;background:var(--pink-l);border-bottom:1px solid var(--line)}
 th:first-child{border-radius:10px 0 0 10px}th:last-child{border-radius:0 10px 10px 0}
 td{padding:11px 10px;border-bottom:1px solid #f8e6ec;vertical-align:top}
