@@ -4,16 +4,21 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </head><body>
-<header><div class="bar">
-  <div class="brand"><i></i>TradeChain <span class="tag">node</span></div>
+<div class="app">
+<aside class="side">
+  <div class="brand"><i>⛓</i><span>TradeChain<span class="tag">node</span></span></div>
   <nav>
-    {% for key, label, href in [('dashboard','Dashboard','/'),('shipments','Track shipments','/shipments'),('explorer','Block explorer','/explorer'),('verify','Verify','/verify'),('network','Network','/network')] %}
-    <a href="{{ href }}" class="{{ 'on' if active==key }}">{{ label }}</a>
+    {% for key, label, href, icon in [('dashboard','Dashboard','/','▦'),('shipments','Track shipments','/shipments','🚢'),('explorer','Block explorer','/explorer','⛓'),('verify','Verify document','/verify','✔'),('network','Network','/network','🌐')] %}
+    <a href="{{ href }}" class="{{ 'on' if active==key }}"><span class="ic">{{ icon }}</span>{{ label }}</a>
     {% endfor %}
   </nav>
-  <span class="tag" id="hdr-status"></span>
-</div></header>
-<main>{% block body %}{% endblock %}</main>
+  <div class="foot">Cross-border trade and customs records, signed and shared on a permissioned blockchain.</div>
+</aside>
+<div class="content">
+  <div class="topbar"><span>Node API · this server</span><span class="pill" id="hdr-status">checking…</span></div>
+  <main>{% block body %}{% endblock %}</main>
+</div>
+</div>
 <script>
 api('/api/info').then(r => { const i = r.body; $('#hdr-status').innerHTML =
   (i.chain_valid ? '✔ chain valid' : '✖ CHAIN INVALID') + ' · ' + i.blocks + ' blocks'; });

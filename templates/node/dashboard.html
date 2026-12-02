@@ -1,14 +1,14 @@
 {% extends "node/base.html" %}
 {% block body %}
-<h1>Network dashboard</h1>
-<p class="sub">Live view of this node. Trade events wait in the pending pool until a block is mined.</p>
+<div class="hero"><h1>Network dashboard</h1>
+<p class="sub">Live view of this node. Trade events wait in the pending pool until a block is mined.</p></div>
 <div id="warn"></div>
 <div class="grid g5">
-  <div class="card stat"><div class="n" id="s-blocks">-</div><div class="l">Blocks</div></div>
-  <div class="card stat"><div class="n" id="s-pending">-</div><div class="l">Pending events</div></div>
-  <div class="card stat"><div class="n" id="s-ship">-</div><div class="l">Shipments</div></div>
-  <div class="card stat"><div class="n" id="s-part">-</div><div class="l">Participants</div></div>
-  <div class="card stat"><div class="n" id="s-valid">-</div><div class="l">Chain integrity</div></div>
+  <div class="card stat" data-i="⛓"><div class="n" id="s-blocks">-</div><div class="l">Blocks</div></div>
+  <div class="card stat" data-i="⏳"><div class="n" id="s-pending">-</div><div class="l">Pending events</div></div>
+  <div class="card stat" data-i="🚢"><div class="n" id="s-ship">-</div><div class="l">Shipments</div></div>
+  <div class="card stat" data-i="🏢"><div class="n" id="s-part">-</div><div class="l">Participants</div></div>
+  <div class="card stat" data-i="🛡"><div class="n" id="s-valid">-</div><div class="l">Chain integrity</div></div>
 </div>
 
 <div class="card">
