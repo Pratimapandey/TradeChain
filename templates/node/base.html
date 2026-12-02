@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradeChain Node - {{ active|capitalize }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</head><body>
+<header><div class="bar">
+  <div class="brand"><i></i>TradeChain <span class="tag">node</span></div>
+  <nav>
+    {% for key, label, href in [('dashboard','Dashboard','/'),('shipments','Track shipments','/shipments'),('explorer','Block explorer','/explorer'),('verify','Verify','/verify'),('network','Network','/network')] %}
+    <a href="{{ href }}" class="{{ 'on' if active==key }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="tag" id="hdr-status"></span>
+</div></header>
+<main>{% block body %}{% endblock %}</main>
+<script>
+api('/api/info').then(r => { const i = r.body; $('#hdr-status').innerHTML =
+  (i.chain_valid ? '✔ chain valid' : '✖ CHAIN INVALID') + ' · ' + i.blocks + ' blocks'; });
+</script>
+</body></html>

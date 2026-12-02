@@ -1,0 +1,30 @@
+{% extends "node/base.html" %}
+{% block body %}
+<h1>Block explorer</h1>
+<p class="sub">Each block stores the hash of the one before it. Change any past event and every later hash breaks.</p>
+<div id="blocks"></div>
+<script>
+const openSet = new Set();
+async function load(){
+  const r = await api('/api/chain');
+  const chain = r.body.chain.slice().reverse();
+  $('#blocks').innerHTML = chain.map(b => `
+    <details data-i="${b.index}" ${openSet.has(b.index) ? 'open' : ''}>
+      <summary><b>Block ${b.index}</b><span class="mono">${esc(b.hash.slice(0,20))}…</span>
+        <span class="badge">${b.transactions.length} event${b.transactions.length===1?'':'s'}</span>
+        <span class="muted right">${esc(b.index===1 ? 'genesis block' : fmtUnix(b.timestamp))}</span></summary>
+      <div class="inner">
+        <div class="kv" style="margin:10px 0">
+          <div>Block hash</div><div class="mono">${esc(b.hash)}</div>
+          <div>Previous hash</div><div class="mono">${esc(b.previous_hash)}</div>
+          <div>Merkle root</div><div class="mono">${esc(b.merkle_root)}</div>
+          <div>Nonce / difficulty</div><div>${esc(b.nonce)} / ${esc(b.difficulty)} leading zeros</div>
+          <div>Mined by</div><div class="mono">${esc(b.miner)}</div>
+        </div>
+        <pre>${esc(JSON.stringify(b.transactions.map(t => ({type:t.type, shipment:t.shipment_id, sender:'…'+t.sender.slice(-12), data:t.data, tx_id:t.tx_id.slice(0,16)+'…', signature:t.signature.slice(0,24)+'…'})), null, 2))}</pre>
+      </div></details>`).join('');
+  document.querySelectorAll('details').forEach(d => d.ontoggle = () => d.open ? openSet.add(+d.dataset.i) : openSet.delete(+d.dataset.i));
+}
+load(); setInterval(load, 10000);
+</script>
+{% endblock %}

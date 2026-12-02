@@ -1,0 +1,65 @@
+{% extends "node/base.html" %}
+{% block body %}
+<h1>Network dashboard</h1>
+<p class="sub">Live view of this node. Trade events wait in the pending pool until a block is mined.</p>
+<div id="warn"></div>
+<div class="grid g5">
+  <div class="card stat"><div class="n" id="s-blocks">-</div><div class="l">Blocks</div></div>
+  <div class="card stat"><div class="n" id="s-pending">-</div><div class="l">Pending events</div></div>
+  <div class="card stat"><div class="n" id="s-ship">-</div><div class="l">Shipments</div></div>
+  <div class="card stat"><div class="n" id="s-part">-</div><div class="l">Participants</div></div>
+  <div class="card stat"><div class="n" id="s-valid">-</div><div class="l">Chain integrity</div></div>
+</div>
+
+<div class="card">
+  <div class="row"><h2 class="grow" style="margin:0">Pending events</h2>
+    <button id="mine">⛏ Mine block</button></div>
+  <div id="mine-msg"></div>
+  <table><thead><tr><th>Event</th><th>Shipment</th><th>From</th><th>Details</th><th>Tx id</th></tr></thead>
+  <tbody id="pending"></tbody></table>
+</div>
+
+<div class="grid g2">
+  <div class="card"><h2>Registered participants</h2>
+    <table><thead><tr><th>Name</th><th>Role</th><th>Country</th><th>Key</th></tr></thead><tbody id="parts"></tbody></table></div>
+  <div class="card"><h2>Latest blocks</h2>
+    <table><thead><tr><th>#</th><th>Hash</th><th>Events</th><th>Time</th></tr></thead><tbody id="blocks"></tbody></table></div>
+</div>
+
+<script>
+let names = {};
+function detail(tx){
+  const d = tx.data || {};
+  switch(tx.type){
+    case 'REGISTER_PARTICIPANT': return `${d.name} (${d.role}, ${d.country})`;
+    case 'CREATE_SHIPMENT': return `${d.quantity} × ${d.goods}, ${d.origin_country}→${d.destination_country}`;
+    case 'HANDOVER': return `to ${names[d.to]||shortKey(d.to)} @ ${d.location}`;
+    case 'CUSTOMS_DECISION': return `${d.side}: ${d.decision}`;
+    case 'ATTACH_DOCUMENT': return d.doc_type;
+    case 'DELIVERY_CONFIRM': return `goods ${d.condition}`;
+    default: return '';
+  }
+}
+async function load(){
+  const [info, parts, pend, chain] = await Promise.all([api('/api/info'), api('/api/participants'), api('/api/pending'), api('/api/chain')]);
+  const i = info.body;
+  names = {}; parts.body.participants.forEach(p => names[p.public_key] = p.name);
+  $('#s-blocks').textContent = i.blocks; $('#s-pending').textContent = i.pending;
+  $('#s-ship').textContent = i.shipments; $('#s-part').textContent = i.participants;
+  $('#s-valid').innerHTML = i.chain_valid ? '<span style="color:var(--ok)">Valid</span>' : '<span style="color:var(--bad)">BROKEN</span>';
+  if (i.warning) show($('#warn'), 'err', i.warning);
+  else if (!i.chain_valid) show($('#warn'), 'err', 'Chain validation failed: ' + i.chain_error);
+  else $('#warn').innerHTML = '';
+  $('#parts').innerHTML = parts.body.participants.map(p => `<tr><td>${esc(p.name)}</td><td><span class="badge">${esc(p.role)}</span></td><td>${esc(p.country)}</td><td class="mono">…${esc(shortKey(p.public_key))}</td></tr>`).join('') || '<tr><td colspan=4 class="muted">None yet. Run seed_demo.py or register participants from the wallet (Trade Authority wallet).</td></tr>';
+  $('#pending').innerHTML = pend.body.transactions.map(t => `<tr><td>${esc(TYPE_LABEL[t.type]||t.type)}</td><td>${esc(t.shipment_id||'-')}</td><td>${esc(names[t.sender]||'Trade Authority')}</td><td>${esc(detail(t))}</td><td class="mono">${esc(t.tx_id.slice(0,12))}…</td></tr>`).join('') || '<tr><td colspan=5 class="muted">No pending events.</td></tr>';
+  $('#blocks').innerHTML = chain.body.chain.slice(-6).reverse().map(b => `<tr><td>${b.index}</td><td class="mono">${esc(b.hash.slice(0,14))}…</td><td>${b.transactions.length}</td><td>${esc(b.index===1?'genesis':fmtUnix(b.timestamp))}</td></tr>`).join('');
+}
+$('#mine').onclick = async (e) => {
+  e.target.disabled = true; e.target.textContent = 'Mining…';
+  const r = await api('/api/mine', {method:'POST'});
+  show($('#mine-msg'), r.ok ? 'ok' : 'err', r.ok ? `Block ${r.body.block_number} mined (nonce ${r.body.nonce}, ${r.body.transactions} events). Hash ${r.body.hash.slice(0,16)}…` : r.body.error);
+  e.target.disabled = false; e.target.textContent = '⛏ Mine block'; load();
+};
+load(); setInterval(load, 5000);
+</script>
+{% endblock %}

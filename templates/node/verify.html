@@ -1,0 +1,43 @@
+{% extends "node/base.html" %}
+{% block body %}
+<h1>Verify</h1>
+<p class="sub">Check that a trade document is the genuine one anchored on the blockchain, and re-verify the whole chain.</p>
+<div class="grid g2">
+  <div class="card">
+    <h2>Document check</h2>
+    <p class="muted">Drop a file (invoice, bill of lading, certificate). It is hashed with SHA-256 in the node — if even one byte differs from the version recorded by the exporter, it will not match.</p>
+    <div class="drop" id="drop">Drag a file here or <label style="display:inline;color:var(--teal);cursor:pointer">browse<input type="file" id="file" hidden></label></div>
+    <label>…or paste a SHA-256 hash</label>
+    <div class="row"><input id="hash" class="grow" placeholder="64 hex characters"><button id="go" class="sec">Check</button></div>
+    <div id="doc-out"></div>
+  </div>
+  <div class="card">
+    <h2>Chain integrity check</h2>
+    <p class="muted">Re-computes every block hash, merkle root, proof of work and digital signature from genesis, and replays all business rules.</p>
+    <button id="val">Validate entire chain</button>
+    <div id="val-out"></div>
+  </div>
+</div>
+<script>
+function renderDoc(b){
+  if (b.error) return show($('#doc-out'), 'err', b.error);
+  if (!b.found) return $('#doc-out').innerHTML = `<div class="msg err"><b>No match.</b> This document's fingerprint is not on the blockchain — it may be forged or modified.<div class="mono" style="margin-top:6px">${esc(b.hash)}</div></div>`;
+  $('#doc-out').innerHTML = `<div class="msg ok"><b>Authentic.</b> Fingerprint is anchored on-chain:<div class="mono" style="margin:6px 0">${esc(b.hash)}</div>` +
+    b.matches.map(m => `Shipment <a href="/shipments?id=${encodeURIComponent(m.shipment_id)}"><b>${esc(m.shipment_id)}</b></a> · ${esc(m.doc_type)} · block ${esc(m.block)}`).join('<br>') + '</div>';
+}
+async function sendFile(f){
+  const fd = new FormData(); fd.append('file', f);
+  const r = await api('/api/documents/verify', {method:'POST', body: fd}); renderDoc(r.body);
+}
+$('#file').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
+const drop = $('#drop');
+['dragover','dragenter'].forEach(ev => drop.addEventListener(ev, e => {e.preventDefault(); drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => {e.preventDefault(); drop.classList.remove('over');}));
+drop.addEventListener('drop', e => e.dataTransfer.files[0] && sendFile(e.dataTransfer.files[0]));
+$('#go').onclick = async () => renderDoc((await api('/api/documents/verify', {json: {hash: $('#hash').value}})).body);
+$('#val').onclick = async () => {
+  const r = (await api('/api/validate')).body;
+  show($('#val-out'), r.valid ? 'ok' : 'err', r.valid ? `All ${r.blocks} blocks verified: hashes, signatures, proof of work and rules are intact.` : `INVALID — ${r.error}`);
+};
+</script>
+{% endblock %}

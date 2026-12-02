@@ -1,0 +1,29 @@
+{% extends "node/base.html" %}
+{% block body %}
+<h1>Network &amp; consensus</h1>
+<p class="sub">Each customs authority, port and carrier can run its own node. Nodes accept the longest <i>valid</i> chain.</p>
+<div class="grid g2">
+  <div class="card"><h2>This node</h2><div class="kv" id="me"></div></div>
+  <div class="card"><h2>Peers</h2>
+    <div class="row"><input id="peer" class="grow" placeholder="127.0.0.1:5002"><button id="add">Add peer</button></div>
+    <div id="peers" style="margin:10px 0"></div>
+    <button id="sync" class="sec">⟳ Sync with peers (consensus)</button>
+    <div id="out"></div></div>
+</div>
+{% if allow_tamper %}
+<div class="card"><h2>Tamper demo <span class="badge b-warn">--allow-tamper</span></h2>
+  <p class="muted">Simulates a dishonest insider editing a recorded value on <i>this</i> node only. Validation will fail; syncing with an honest peer repairs it.</p>
+  <button class="danger" id="tamper">Tamper with this node's data</button><div id="t-out"></div></div>
+{% endif %}
+<script>
+async function load(){
+  const i = (await api('/api/info')).body;
+  $('#me').innerHTML = `<div>Node id</div><div class="mono">${esc(i.node_id)}</div><div>Blocks</div><div>${i.blocks}</div><div>Difficulty</div><div>${i.difficulty} leading zeros (proof of work)</div><div>Authority</div><div class="mono">…${esc(i.authority.slice(-16))}</div><div>Integrity</div><div>${i.chain_valid ? '✔ valid' : '✖ ' + esc(i.chain_error)}</div>`;
+  $('#peers').innerHTML = i.peers.map(p => `<span class="badge b-blue" style="margin-right:6px">${esc(p)}</span>`).join('') || '<span class="muted">No peers registered.</span>';
+}
+$('#add').onclick = async () => { const r = await api('/api/nodes/register', {json:{nodes:[$('#peer').value]}}); show($('#out'), r.ok?'ok':'err', r.ok?'Peer added':r.body.error); load(); };
+$('#sync').onclick = async () => { const r = await api('/api/nodes/resolve', {method:'POST'}); show($('#out'), 'info', r.body.message + ` (${r.body.blocks} blocks)`); load(); };
+{% if allow_tamper %}$('#tamper').onclick = async () => { const r = await api('/api/debug/tamper', {method:'POST'}); show($('#t-out'), r.ok?'err':'info', r.body.message||r.body.error); load(); };{% endif %}
+load();
+</script>
+{% endblock %}

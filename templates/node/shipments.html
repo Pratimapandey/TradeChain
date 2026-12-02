@@ -1,0 +1,54 @@
+{% extends "node/base.html" %}
+{% block body %}
+<h1>Track shipments</h1>
+<p class="sub">Every cross-border shipment, rebuilt from the signed events on the blockchain. Click a shipment for its full audit trail.</p>
+<div class="grid g12">
+  <div class="card"><div class="row"><input id="q" class="grow" placeholder="Search by ID or goods…"></div>
+    <table style="margin-top:10px"><thead><tr><th>ID</th><th>Goods</th><th>Route</th><th>Status</th></tr></thead><tbody id="list"></tbody></table></div>
+  <div class="card" id="detail"><p class="muted">Select a shipment to see its journey.</p></div>
+</div>
+<script>
+let all = [], selected = null;
+const STEPS = [['CREATED','Created'],['EXPORT_CLEARED','Export cleared'],['IN_TRANSIT','In transit'],['IMPORT_CLEARED','Import cleared'],['DELIVERED','Delivered']];
+function renderList(){
+  const q = $('#q').value.toLowerCase();
+  const rows = all.filter(s => (s.id+s.goods).toLowerCase().includes(q));
+  $('#list').innerHTML = rows.map(s => `<tr class="click" data-id="${esc(s.id)}"><td><b>${esc(s.id)}</b></td><td>${esc(s.goods)}</td><td>${esc(s.origin_country)} → ${esc(s.destination_country)}</td><td>${badge(s.status)}</td></tr>`).join('') || '<tr><td colspan=4 class="muted">No shipments yet.</td></tr>';
+  document.querySelectorAll('#list tr.click').forEach(tr => tr.onclick = () => open(tr.dataset.id));
+}
+async function open(id){
+  selected = id;
+  const r = await api('/api/shipments/' + encodeURIComponent(id));
+  if (!r.ok) { show($('#detail'), 'err', r.body.error); return; }
+  const s = r.body;
+  const idx = {CREATED:0, EXPORT_CLEARED:1, IN_TRANSIT:2, IMPORT_CLEARED:3, DELIVERED:4}[s.status] ?? (s.history.length ? 2 : 0);
+  const bad = s.status === 'REJECTED' || s.status === 'HELD';
+  const steps = STEPS.map(([k, l], i) => `<div class="step ${i < idx || (i === idx && !bad) ? 'done' : ''} ${i === idx ? 'now' : ''} ${i === idx && bad ? 'bad' : ''}">${l}</div>`).join('');
+  $('#detail').innerHTML = `
+    <div class="row"><h2 style="margin:0" class="grow">${esc(s.id)} · ${esc(s.goods)}</h2>${badge(s.status)}</div>
+    ${s.hold ? `<div class="msg info">On ${esc(s.hold)} customs hold — goods cannot move until released.</div>` : ''}
+    <div class="stepper">${steps}</div>
+    <div class="kv">
+      <div>Exporter</div><div>${esc(s.exporter)} (${esc(s.origin_country)})</div>
+      <div>Importer</div><div>${esc(s.importer)} (${esc(s.destination_country)})</div>
+      <div>Current custodian</div><div><b>${esc(s.custodian)}</b></div>
+      <div>HS code</div><div>${esc(s.hs_code)}</div>
+      <div>Quantity</div><div>${esc(s.quantity)}</div>
+      <div>Declared value</div><div>USD ${Number(s.value_usd).toLocaleString()}</div>
+    </div>
+    <h2 style="margin-top:20px">Audit trail</h2>
+    <div class="timeline">${s.history.map(h => `<div class="tl"><div>${esc(h.summary)}</div>
+      <div class="t">${esc(h.by_name)} (${esc(h.role)}) · ${esc(fmtTime(h.timestamp))} · block ${esc(h.block)} · tx <span class="mono">${esc(h.tx_id.slice(0,10))}…</span></div></div>`).join('')}</div>
+    <h2>Documents anchored on-chain</h2>
+    <table><thead><tr><th>Type</th><th>SHA-256 fingerprint</th><th>By</th></tr></thead><tbody>
+    ${s.documents.map(d => `<tr><td>${esc(d.doc_type)}</td><td class="mono">${esc(d.doc_hash)}</td><td>${esc(d.by_name)}</td></tr>`).join('')}</tbody></table>`;
+}
+async function load(){
+  const r = await api('/api/shipments'); all = r.body.shipments; renderList();
+  if (selected) open(selected);
+}
+$('#q').oninput = renderList;
+const pre = new URLSearchParams(location.search).get('id'); if (pre) selected = pre.toUpperCase();
+load(); setInterval(load, 8000);
+</script>
+{% endblock %}
